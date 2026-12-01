@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Duck Asset Gallery</title>
+  </head>
+  <body>
+    <main id="gallery">
+      <header>
+        <h1>Asset gallery</h1>
+        <p>
+          Every generated sprite and prop. Regenerate with <code>npm run assets</code>.
+          <a href="./">Back to the pond</a>
+        </p>
+      </header>
+      <h2>Duck animations</h2>
+      <section id="animations" class="grid"></section>
+      <h2>Scenery props</h2>
+      <section id="props" class="grid"></section>
+    </main>
+    <script type="module" src="/src/gallery.ts"></script>
+  </body>
+</html>
