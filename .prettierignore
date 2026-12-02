@@ -2,3 +2,6 @@ dist
 public
 package-lock.json
 src/generated
+.caliber
+AGENTS.md
+CLAUDE.md
