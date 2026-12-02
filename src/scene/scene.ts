@@ -2,13 +2,14 @@ import { LAKE, PROPS, WORLD_WIDTH, groundTopY } from './layout';
 import { LilyPads, SceneryProp } from './props';
 import { Clouds, buildSkyLayer, drawSun } from './sky';
 import { buildTerrainLayer } from './terrain';
-import type { Drawable, PropImages } from './types';
+import { DuckFlock } from './ducks';
+import type { Drawable, DuckImages, PropImages } from './types';
 import { Water } from './water';
 
 /**
  * The whole lake scene, drawn at the native 480x270 resolution. Ducks (and
- * other moving things) can be added later through `addEntity`; they are depth
- * sorted together with the scenery.
+ * other moving things) are added through `addEntity`; they are depth sorted
+ * together with the scenery.
  */
 export class Scene {
   private readonly sky = buildSkyLayer();
@@ -18,15 +19,28 @@ export class Scene {
   private readonly lilyPads: LilyPads;
   private readonly scenery: Drawable[];
   private readonly entities: Drawable[] = [];
+  private readonly ducks: DuckFlock;
   private time = 0;
 
   debug = false;
 
-  constructor(private readonly images: PropImages) {
+  constructor(
+    private readonly images: PropImages,
+    duckImages: DuckImages,
+  ) {
     this.terrain = buildTerrainLayer(images);
     this.clouds = new Clouds(images);
     this.lilyPads = new LilyPads(images);
     this.scenery = PROPS.map((p) => new SceneryProp(p, images[p.prop]));
+    this.ducks = new DuckFlock(duckImages);
+    for (const duck of this.ducks.ducks) this.addEntity(duck);
+  }
+
+  /** Adds the duck that fits the point (flying in the sky, swimming on the lake, walking on land). */
+  spawnDuckAt(x: number, y: number): boolean {
+    const duck = this.ducks.spawnAt(x, y);
+    if (duck) this.addEntity(duck);
+    return duck !== null;
   }
 
   addEntity(entity: Drawable): void {
@@ -42,6 +56,7 @@ export class Scene {
     this.time = time;
     this.clouds.update(dt);
     this.water.update(dt, time);
+    this.ducks.update(dt);
   }
 
   render(ctx: CanvasRenderingContext2D): void {

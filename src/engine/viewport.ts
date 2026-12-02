@@ -7,6 +7,25 @@ export interface Viewport {
 }
 
 /**
+ * Turns a pointer position into a whole-pixel world position, or null when it
+ * falls outside the stage. Works at any scale, including the fractional one
+ * used when the window is smaller than the stage.
+ */
+export function clientToWorld(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+  worldWidth: number,
+  worldHeight: number,
+): { x: number; y: number } | null {
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const x = Math.floor(((clientX - rect.left) / rect.width) * worldWidth);
+  const y = Math.floor(((clientY - rect.top) / rect.height) * worldHeight);
+  if (x < 0 || y < 0 || x >= worldWidth || y >= worldHeight) return null;
+  return { x, y };
+}
+
+/**
  * Fits a low resolution pixel stage into the window. It uses the largest
  * whole-number scale in device pixels, so pixels stay crisp and square, and
  * only falls back to a fractional scale when the window is smaller than the

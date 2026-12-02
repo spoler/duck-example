@@ -1,8 +1,8 @@
 import './style.css';
 import { loadImages } from './engine/assets';
 import { startLoop } from './engine/loop';
-import { fitViewport } from './engine/viewport';
-import { PROPS } from './generated/assets';
+import { clientToWorld, fitViewport } from './engine/viewport';
+import { DUCK_ANIMATIONS, PROPS } from './generated/assets';
 import { WORLD_HEIGHT, WORLD_WIDTH } from './scene/layout';
 import { Scene } from './scene/scene';
 
@@ -20,8 +20,20 @@ async function main(): Promise<void> {
   if (!ctx) throw new Error('2D canvas is not supported in this browser');
   ctx.imageSmoothingEnabled = false;
 
-  const images = await loadImages(PROPS);
-  const scene = new Scene(images);
+  const [images, duckImages] = await Promise.all([loadImages(PROPS), loadImages(DUCK_ANIMATIONS)]);
+  const scene = new Scene(images, duckImages);
+
+  // Click the sky, the lake or the meadow to add a duck that belongs there.
+  canvas.addEventListener('click', (e) => {
+    const p = clientToWorld(
+      e.clientX,
+      e.clientY,
+      canvas.getBoundingClientRect(),
+      WORLD_WIDTH,
+      WORLD_HEIGHT,
+    );
+    if (p) scene.spawnDuckAt(p.x, p.y);
+  });
 
   const resize = () => {
     const vp = fitViewport(

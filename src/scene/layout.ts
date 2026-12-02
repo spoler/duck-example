@@ -144,6 +144,48 @@ export const CLOUDS: CloudPlacement[] = [
   { prop: 'cloud-c', x: 560, y: 64, speed: 2 },
 ];
 
+/** A duck that crosses the sky and wraps around the stage. */
+export interface FlyerPlacement {
+  /** Start position in whole pixels; `y` is the cruising altitude. */
+  x: number;
+  y: number;
+  /** Pixels per second. */
+  speed: number;
+  /** 1 flies right, -1 flies left. */
+  dir: 1 | -1;
+  /** Offsets the wingbeat and the bob so the flock is not in lockstep. */
+  phase: number;
+}
+
+/** A duck that wanders around the lake or the meadow. */
+export interface WandererPlacement {
+  x: number;
+  y: number;
+  /** Seeds the duck's own choice of where to go next. */
+  seed: number;
+}
+
+export const FLYING_DUCKS: FlyerPlacement[] = [
+  { x: 40, y: 34, speed: 22, dir: 1, phase: 0 },
+  { x: 150, y: 58, speed: 16, dir: 1, phase: 1.7 },
+  { x: 300, y: 96, speed: 28, dir: -1, phase: 3.1 },
+  { x: 420, y: 46, speed: 19, dir: -1, phase: 4.4 },
+  { x: 210, y: 118, speed: 24, dir: 1, phase: 2.2 },
+  { x: 90, y: 84, speed: 13, dir: -1, phase: 5.3 },
+  { x: 360, y: 126, speed: 31, dir: 1, phase: 0.9 },
+];
+
+export const SWIMMING_DUCKS: WandererPlacement[] = [
+  { x: 260, y: 200, seed: 11 },
+  { x: 330, y: 212, seed: 23 },
+  { x: 400, y: 195, seed: 37 },
+];
+
+export const WALKING_DUCKS: WandererPlacement[] = [
+  { x: 90, y: 236, seed: 41 },
+  { x: 410, y: 256, seed: 53 },
+];
+
 export const LILY_PADS: LilyPadPlacement[] = [
   { prop: 'lilypad-a', x: 220, y: 190, flip: false, phase: 0.2 },
   { prop: 'lilypad-flower', x: 238, y: 203, flip: false, phase: 1.4 },

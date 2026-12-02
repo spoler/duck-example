@@ -1,5 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { fitViewport } from './viewport';
+import { clientToWorld, fitViewport } from './viewport';
+
+describe('clientToWorld', () => {
+  const rect = { left: 100, top: 50, width: 960, height: 540 }; // 2x scale
+
+  it('maps pointer positions to whole world pixels at any whole-number scale', () => {
+    expect(clientToWorld(100, 50, rect, 480, 270)).toEqual({ x: 0, y: 0 });
+    expect(clientToWorld(101, 51, rect, 480, 270)).toEqual({ x: 0, y: 0 });
+    expect(clientToWorld(102, 52, rect, 480, 270)).toEqual({ x: 1, y: 1 });
+    expect(clientToWorld(1059, 589, rect, 480, 270)).toEqual({ x: 479, y: 269 });
+    const big = { left: 0, top: 0, width: 1920, height: 1080 }; // 4x scale
+    expect(clientToWorld(1000, 500, big, 480, 270)).toEqual({ x: 250, y: 125 });
+  });
+
+  it('works at the fractional scale used in small windows', () => {
+    const small = { left: 0, top: 0, width: 240, height: 135 };
+    expect(clientToWorld(120, 67, small, 480, 270)).toEqual({ x: 240, y: 134 });
+  });
+
+  it('returns null outside the stage', () => {
+    expect(clientToWorld(99, 100, rect, 480, 270)).toBeNull();
+    expect(clientToWorld(1060, 100, rect, 480, 270)).toBeNull();
+    expect(clientToWorld(500, 590, rect, 480, 270)).toBeNull();
+    expect(clientToWorld(5, 5, { left: 0, top: 0, width: 0, height: 0 }, 480, 270)).toBeNull();
+  });
+});
 
 describe('fitViewport', () => {
   it('uses the largest whole-number scale in device pixels', () => {
