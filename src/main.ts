@@ -1,7 +1,7 @@
 import './style.css';
 import { loadImages } from './engine/assets';
 import { startLoop } from './engine/loop';
-import { fitViewport, type Viewport } from './engine/viewport';
+import { fitViewport } from './engine/viewport';
 import { PROPS } from './generated/assets';
 import { WORLD_HEIGHT, WORLD_WIDTH } from './scene/layout';
 import { Scene } from './scene/scene';
@@ -10,32 +10,50 @@ async function main(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   const stage = document.querySelector<HTMLElement>('#stage');
   const status = document.querySelector<HTMLElement>('#status');
-  if (!canvas || !stage) throw new Error('Missing #stage / #game elements');
+  const debugPanel = document.querySelector<HTMLElement>('#debug');
+  if (!canvas || !stage || !debugPanel) throw new Error('Missing #stage / #game / #debug elements');
+
+  // The canvas is the native pixel stage; CSS scales it up with nearest neighbour.
+  canvas.width = WORLD_WIDTH;
+  canvas.height = WORLD_HEIGHT;
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('2D canvas is not supported in this browser');
+  ctx.imageSmoothingEnabled = false;
 
   const images = await loadImages(PROPS);
   const scene = new Scene(images);
 
-  let viewport: Viewport = fitViewport(1, 1, WORLD_WIDTH, WORLD_HEIGHT, 1);
   const resize = () => {
-    viewport = fitViewport(
+    const vp = fitViewport(
       window.innerWidth,
       window.innerHeight,
       WORLD_WIDTH,
       WORLD_HEIGHT,
       window.devicePixelRatio,
     );
-    stage.style.width = `${viewport.cssWidth}px`;
-    stage.style.height = `${viewport.cssHeight}px`;
-    canvas.width = viewport.pixelWidth;
-    canvas.height = viewport.pixelHeight;
+    stage.style.width = `${vp.cssWidth}px`;
+    stage.style.height = `${vp.cssHeight}px`;
   };
   resize();
   window.addEventListener('resize', resize);
+  // Moving the window to a screen with another pixel ratio needs a new whole-number scale.
+  const watchRatio = () => {
+    matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+      'change',
+      () => {
+        resize();
+        watchRatio();
+      },
+      { once: true },
+    );
+  };
+  watchRatio();
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'd' || e.key === 'D') scene.debug = !scene.debug;
+    if (e.key === 'd' || e.key === 'D') {
+      scene.debug = !scene.debug;
+      debugPanel.hidden = !scene.debug;
+    }
   });
 
   let fpsTime = 0;
@@ -46,13 +64,15 @@ async function main(): Promise<void> {
       fpsTime += dt;
       fpsFrames++;
       if (fpsTime >= 0.5) {
-        scene.fps = fpsFrames / fpsTime;
+        if (scene.debug) {
+          debugPanel.textContent = `FPS ${(fpsFrames / fpsTime).toFixed(0)} · ${WORLD_WIDTH}×${WORLD_HEIGHT} · D: debug`;
+        }
         fpsTime = 0;
         fpsFrames = 0;
       }
     },
     render() {
-      scene.render(ctx, viewport.scale);
+      scene.render(ctx);
     },
   });
 
@@ -61,7 +81,7 @@ async function main(): Promise<void> {
 
   if (import.meta.env.DEV) {
     // Handy for poking at the scene from the browser console while developing.
-    Object.assign(window, { duckDebug: { scene, ctx, getViewport: () => viewport } });
+    Object.assign(window, { duckDebug: { scene, ctx } });
   }
 }
 
