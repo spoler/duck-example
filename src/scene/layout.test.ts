@@ -22,12 +22,12 @@ describe('world regions', () => {
   });
 
   it('classifies sky, water and land', () => {
-    expect(isInSky({ x: 960, y: 200 })).toBe(true);
-    expect(isInLake({ x: 1250, y: 800 })).toBe(true);
-    expect(isOnLand({ x: 1250, y: 800 })).toBe(false);
-    expect(isOnLand({ x: 300, y: 900 })).toBe(true);
-    expect(isInLake({ x: 300, y: 900 })).toBe(false);
-    expect(isOnLand({ x: 300, y: 300 })).toBe(false);
+    expect(isInSky({ x: 240, y: 50 })).toBe(true);
+    expect(isInLake({ x: 312, y: 200 })).toBe(true);
+    expect(isOnLand({ x: 312, y: 200 })).toBe(false);
+    expect(isOnLand({ x: 75, y: 225 })).toBe(true);
+    expect(isInLake({ x: 75, y: 225 })).toBe(false);
+    expect(isOnLand({ x: 75, y: 75 })).toBe(false);
   });
 });
 
@@ -35,6 +35,12 @@ describe('scenery placement', () => {
   it('only references generated props', () => {
     for (const p of [...PROPS, ...CLOUDS, ...LILY_PADS]) {
       expect(PROP_INFO[p.prop], p.prop).toBeDefined();
+    }
+  });
+
+  it('uses whole-pixel positions for static scenery', () => {
+    for (const p of [...PROPS, ...LILY_PADS]) {
+      expect(Number.isInteger(p.x) && Number.isInteger(p.y), `${p.prop} ${p.x},${p.y}`).toBe(true);
     }
   });
 

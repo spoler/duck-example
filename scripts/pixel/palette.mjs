@@ -1,0 +1,91 @@
+// The game's limited retro palette. Every generated pixel uses one of these.
+
+export const PAL = {
+  outline: '#26202e',
+  black: '#141019',
+  white: '#fbf7ee',
+
+  // Duck
+  body: '#e9e1cc',
+  bodyShade: '#bcae92',
+  wing: '#8f6f52',
+  wingDark: '#624834',
+  wingLight: '#b89a76',
+  speculum: '#3b5fd0',
+  chest: '#a8522f',
+  chestDark: '#763520',
+  head: '#2f9e5a',
+  headDark: '#1d6b42',
+  headLight: '#6fd690',
+  bill: '#f4c542',
+  billDark: '#c98d22',
+  leg: '#f59a2c',
+  legDark: '#c46a17',
+
+  // Sky and weather
+  sky0: '#3f8fd8',
+  sky1: '#5aa8e6',
+  sky2: '#7cc2f0',
+  sky3: '#a5dbf7',
+  sky4: '#d3f0fb',
+  cloud: '#ffffff',
+  cloudShade: '#d6e6f5',
+  cloudEdge: '#9fbcd8',
+  sun: '#ffe066',
+  sunLight: '#fff6bf',
+  sunDark: '#f6a93b',
+  sunRay: '#ffd447',
+
+  // Land
+  hillFar: '#9ccbc4',
+  hillFarLight: '#bfe0d8',
+  hillNear: '#7dbf68',
+  hillNearDark: '#5b9e55',
+  hillNearLight: '#a3d77f',
+  grass0: '#b2e07f',
+  grass1: '#94d268',
+  grass2: '#77bf52',
+  grass3: '#5ea845',
+  grassDark: '#3f7f34',
+  leaf: '#55a64a',
+  leafDark: '#367a3a',
+  leafLight: '#8ed36a',
+  pine: '#2f7f4f',
+  pineLight: '#4fa45f',
+  trunk: '#8a5a3b',
+  trunkDark: '#5e3b26',
+  sand: '#ead39b',
+  sandDark: '#c9a86a',
+  sandEdge: '#8f744a',
+  rock: '#a2a4b2',
+  rockDark: '#767a8c',
+  rockLight: '#d0d3dc',
+  moss: '#7fb956',
+  reed: '#64a64a',
+  reedDark: '#3f7d36',
+  reedLight: '#8fcd62',
+  cattail: '#8b5a35',
+  cattailLight: '#b98258',
+  petalWhite: '#ffffff',
+  petalPink: '#ff9fc0',
+  petalPinkDark: '#e46c93',
+  petalYellow: '#ffd84d',
+  flowerCenter: '#f39a2b',
+
+  // Water
+  water0: '#a7e0f5',
+  water1: '#6cc0ea',
+  water2: '#4aa1db',
+  water3: '#3283c4',
+  water4: '#2369a8',
+  waterLight: '#d8f4fc',
+  foam: '#f1fbff',
+  pad: '#4f9f4a',
+  padDark: '#336f34',
+  padLight: '#7fc46c',
+};
+
+export function hexToRgba(hex, alpha = 255) {
+  const v = parseInt(hex.slice(1), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255, alpha];
+}

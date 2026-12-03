@@ -1,7 +1,7 @@
 // World layout: where the sky, land and lake are, and where scenery sits.
-// Everything is in world units (a fixed 1920x1080 stage). Gameplay code (ducks)
-// should use the helpers at the bottom to decide where a duck may walk, swim
-// or fly.
+// The world is a 480x270 pixel stage (one world unit = one art pixel), scaled
+// up by a whole number to fill the window. Gameplay code (ducks) should use
+// the helpers below to decide where a duck may walk, swim or fly.
 
 import {
   distanceToPolygonEdge,
@@ -14,42 +14,56 @@ import {
 import { createRandom, randomBetween } from '../engine/random';
 import type { PropName } from '../generated/assets';
 
-export const WORLD_WIDTH = 1920;
-export const WORLD_HEIGHT = 1080;
+export const WORLD_WIDTH = 480;
+export const WORLD_HEIGHT = 270;
 
-/** Sky occupies everything above this line (ground starts around it). */
-export const HORIZON_Y = 600;
+/** Sky occupies everything above this line (the ground starts around it). */
+export const HORIZON_Y = 150;
 
-export const SUN = { x: 1540, y: 150, radius: 62 };
+export const SUN = { x: 385, y: 38 };
 
-/** Top edge of the ground at a given x (gently rolling). */
+/** Top edge of the ground at a given x (gently rolling), in whole pixels. */
 export function groundTopY(x: number): number {
-  return HORIZON_Y + 8 * Math.sin(x * 0.0045 + 0.8) + 5 * Math.sin(x * 0.011 + 2.1);
+  return Math.round(HORIZON_Y + 2 * Math.sin(x * 0.018 + 0.8) + 1.25 * Math.sin(x * 0.044 + 2.1));
+}
+
+/** 0 at the horizon, 1 at the bottom of the screen (nearer to the viewer). */
+export function depthT(y: number): number {
+  return Math.min(1, Math.max(0, (y - HORIZON_Y) / (WORLD_HEIGHT - HORIZON_Y)));
 }
 
 /** Control points of the lake shoreline; sampled into a smooth polygon below. */
 const LAKE_CONTROL_POINTS: Vec2[] = [
-  { x: 640, y: 790 },
-  { x: 700, y: 702 },
-  { x: 860, y: 662 },
-  { x: 1080, y: 650 },
-  { x: 1320, y: 654 },
-  { x: 1560, y: 668 },
-  { x: 1760, y: 702 },
-  { x: 1850, y: 772 },
-  { x: 1820, y: 860 },
-  { x: 1680, y: 920 },
-  { x: 1440, y: 950 },
-  { x: 1160, y: 955 },
-  { x: 900, y: 935 },
-  { x: 720, y: 880 },
+  { x: 160, y: 197.5 },
+  { x: 175, y: 175.5 },
+  { x: 215, y: 165.5 },
+  { x: 270, y: 162.5 },
+  { x: 330, y: 163.5 },
+  { x: 390, y: 167 },
+  { x: 440, y: 175.5 },
+  { x: 462.5, y: 193 },
+  { x: 455, y: 215 },
+  { x: 420, y: 230 },
+  { x: 360, y: 237.5 },
+  { x: 290, y: 238.75 },
+  { x: 225, y: 233.75 },
+  { x: 180, y: 220 },
 ];
 
 export const LAKE: readonly Vec2[] = sampleClosedSpline(LAKE_CONTROL_POINTS, 20);
 export const LAKE_BOUNDS = polygonBounds(LAKE);
 
-/** Width of the sandy shore band drawn around the lake. */
-export const SHORE_WIDTH = 14;
+/** Width of the sandy shore band around the lake, in pixels. */
+export const SHORE_WIDTH = 3;
+
+/** Sandy footpath from the bottom-left corner to the lake shore. */
+export const FOOTPATH: readonly Vec2[] = [
+  { x: 30, y: 276 },
+  { x: 65, y: 252.5 },
+  { x: 107.5, y: 240 },
+  { x: 140, y: 225 },
+  { x: 162.5, y: 212.5 },
+];
 
 // ---------------------------------------------------------------------------
 // Queries for gameplay
@@ -61,123 +75,87 @@ export function isInLake(p: Vec2): boolean {
 /** True when a point is on dry, walkable ground (not water, not sky). */
 export function isOnLand(p: Vec2): boolean {
   if (p.x < 0 || p.x > WORLD_WIDTH || p.y > WORLD_HEIGHT) return false;
-  if (p.y < groundTopY(p.x) + 24) return false;
+  if (p.y < groundTopY(p.x) + 6) return false;
   return !isInLake(p) && distanceToPolygonEdge(p, LAKE) > SHORE_WIDTH;
 }
 
 /** True when a point is in open sky where a duck can fly. */
 export function isInSky(p: Vec2): boolean {
-  return p.x >= 0 && p.x <= WORLD_WIDTH && p.y >= 0 && p.y < groundTopY(p.x) - 40;
+  return p.x >= 0 && p.x <= WORLD_WIDTH && p.y >= 0 && p.y < groundTopY(p.x) - 10;
 }
 
 // ---------------------------------------------------------------------------
-// Scenery placement
+// Ducks
 
-export type SwayKind = 'none' | 'grass' | 'reed' | 'tree';
+/** Ducks present at the start (3 to 5), spread over land, lake and sky. */
+export const DUCK_INITIAL_COUNT = 4;
+/** Clicking adds ducks until this many are on screen. */
+export const DUCK_MAX_COUNT = 24;
+/** A cruising duck keeps its height between these two values (always open sky). */
+export const SKY_FLIGHT_MIN_Y = 26;
+export const SKY_FLIGHT_MAX_Y = 118;
 
-export interface PropPlacement {
-  prop: PropName;
-  x: number;
-  y: number;
-  scale: number;
-  flip: boolean;
-  sway: SwayKind;
+export type DuckMode = 'walk' | 'swim' | 'fly';
+
+/** How a duck placed at `p` moves, or null when `p` is neither lake, meadow nor open sky. */
+export function duckModeAt(p: Vec2): DuckMode | null {
+  if (isInLake(p)) return 'swim';
+  if (isOnLand(p)) return 'walk';
+  if (isInSky(p)) return 'fly';
+  return null;
 }
 
-export interface CloudPlacement {
-  prop: PropName;
-  x: number;
-  y: number;
-  scale: number;
-  speed: number;
-  alpha: number;
+/** How far (in pixels) a click on a dead spot may be moved to reach a spot that fits a duck. */
+const SPAWN_SNAP_RADIUS = 30;
+
+/**
+ * Where a duck clicked at `p` appears. `p` itself when sky, meadow or lake fit
+ * there; otherwise (treeline band, shore band) the nearest spot that does.
+ * Null only when nothing fits within the snap radius.
+ */
+export function duckSpawnPoint(p: Vec2): { mode: DuckMode; point: Vec2 } | null {
+  const own = duckModeAt(p);
+  if (own) return { mode: own, point: p };
+  for (let r = 1; r <= SPAWN_SNAP_RADIUS; r++) {
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      const point = {
+        x: Math.round(p.x + Math.cos(angle) * r),
+        y: Math.round(p.y + Math.sin(angle) * r),
+      };
+      const mode = duckModeAt(point);
+      if (mode) return { mode, point };
+    }
+  }
+  return null;
 }
 
-export interface LilyPadPlacement {
-  prop: PropName;
-  x: number;
-  y: number;
-  scale: number;
-  flip: boolean;
-  phase: number;
+/** A random spot inside the lake, at least `margin` pixels from the shoreline. */
+export function randomLakePoint(random: () => number, margin = 8): Vec2 {
+  for (let i = 0; i < 200; i++) {
+    const p = {
+      x: randomBetween(random, LAKE_BOUNDS.minX, LAKE_BOUNDS.maxX),
+      y: randomBetween(random, LAKE_BOUNDS.minY, LAKE_BOUNDS.maxY),
+    };
+    if (isInLake(p) && distanceToPolygonEdge(p, LAKE) > margin) return p;
+  }
+  return { x: 312, y: 200 };
 }
 
-/** Perspective factor: things further down the screen are closer and bigger. */
-export function depthScale(y: number): number {
-  const t = Math.min(1, Math.max(0, (y - HORIZON_Y) / (WORLD_HEIGHT - HORIZON_Y)));
-  return 0.62 + 0.55 * t;
+/** A random spot on the meadow, away from the water's edge. */
+export function randomLandPoint(random: () => number): Vec2 {
+  for (let i = 0; i < 200; i++) {
+    const p = {
+      x: randomBetween(random, 10, WORLD_WIDTH - 10),
+      y: randomBetween(random, HORIZON_Y + 14, WORLD_HEIGHT - 6),
+    };
+    if (isOnLand(p) && distanceToPolygonEdge(p, LAKE) > SHORE_WIDTH + 6) return p;
+  }
+  return { x: 75, y: 225 };
 }
 
-const random = createRandom(20261202);
-
-export const CLOUDS: CloudPlacement[] = [
-  { prop: 'cloud-c', x: 120, y: 120, scale: 1, speed: 14, alpha: 1 },
-  { prop: 'cloud-b', x: 620, y: 70, scale: 0.9, speed: 10, alpha: 0.95 },
-  { prop: 'cloud-a', x: 1040, y: 200, scale: 1.1, speed: 16, alpha: 1 },
-  { prop: 'cloud-d', x: 1300, y: 300, scale: 1, speed: 7, alpha: 0.85 },
-  { prop: 'cloud-b', x: 1780, y: 110, scale: 0.75, speed: 9, alpha: 0.9 },
-  { prop: 'cloud-d', x: 420, y: 330, scale: 0.8, speed: 6, alpha: 0.8 },
-  { prop: 'cloud-c', x: 2250, y: 250, scale: 0.7, speed: 8, alpha: 0.85 },
-];
-
-export const LILY_PADS: LilyPadPlacement[] = [
-  { prop: 'lilypad-a', x: 880, y: 760, scale: 0.95, flip: false, phase: 0.2 },
-  { prop: 'lilypad-flower', x: 950, y: 812, scale: 1.05, flip: false, phase: 1.4 },
-  { prop: 'lilypad-b', x: 830, y: 822, scale: 1, flip: true, phase: 2.2 },
-  { prop: 'lilypad-b', x: 1210, y: 892, scale: 1.1, flip: false, phase: 3.1 },
-  { prop: 'lilypad-a', x: 1440, y: 708, scale: 0.75, flip: true, phase: 0.9 },
-  { prop: 'lilypad-flower', x: 1500, y: 735, scale: 0.85, flip: true, phase: 2.7 },
-  { prop: 'lilypad-a', x: 1640, y: 850, scale: 1.1, flip: false, phase: 4.2 },
-  { prop: 'lilypad-b', x: 1700, y: 800, scale: 0.9, flip: true, phase: 5.1 },
-];
-
-const reedsAlongShore = (t: number, prop: PropName, scale: number, flip = false): PropPlacement => {
-  const p = pointAlongPolygon(LAKE, t);
-  return { prop, x: p.x, y: p.y + 4, scale: scale * depthScale(p.y), flip, sway: 'reed' };
-};
-
-/** Fixed, hand placed scenery. */
-const HAND_PLACED: PropPlacement[] = [
-  // Back meadow, left
-  { prop: 'tree-pine', x: 70, y: 652, scale: 0.85, flip: false, sway: 'tree' },
-  { prop: 'tree-oak', x: 245, y: 668, scale: 0.9, flip: false, sway: 'tree' },
-  { prop: 'tree-pine-small', x: 395, y: 640, scale: 0.9, flip: true, sway: 'tree' },
-  { prop: 'tree-oak-small', x: 520, y: 650, scale: 0.85, flip: true, sway: 'tree' },
-  { prop: 'bush-b', x: 140, y: 690, scale: 0.7, flip: false, sway: 'none' },
-  // Far shore
-  { prop: 'bush-a', x: 760, y: 664, scale: 0.6, flip: false, sway: 'none' },
-  { prop: 'tree-pine-small', x: 980, y: 638, scale: 0.7, flip: false, sway: 'tree' },
-  { prop: 'bush-b', x: 1250, y: 640, scale: 0.55, flip: true, sway: 'none' },
-  { prop: 'tree-oak-small', x: 1400, y: 642, scale: 0.62, flip: false, sway: 'tree' },
-  { prop: 'bush-a', x: 1660, y: 664, scale: 0.6, flip: true, sway: 'none' },
-  // Right edge
-  { prop: 'tree-oak', x: 1885, y: 690, scale: 0.85, flip: true, sway: 'tree' },
-  // Rocks
-  { prop: 'rock-a', x: 655, y: 905, scale: 1, flip: false, sway: 'none' },
-  { prop: 'rock-b', x: 712, y: 918, scale: 0.9, flip: true, sway: 'none' },
-  { prop: 'rock-b', x: 1810, y: 912, scale: 1.1, flip: false, sway: 'none' },
-  { prop: 'rock-a', x: 360, y: 860, scale: 0.75, flip: true, sway: 'none' },
-  // Reeds around the lake
-  reedsAlongShore(0.0, 'reeds-a', 1),
-  reedsAlongShore(0.025, 'reeds-c', 0.9, true),
-  reedsAlongShore(0.94, 'reeds-b', 1),
-  reedsAlongShore(0.35, 'reeds-c', 0.9),
-  reedsAlongShore(0.43, 'reeds-a', 1.05, true),
-  reedsAlongShore(0.465, 'reeds-b', 0.95),
-  reedsAlongShore(0.655, 'reeds-c', 0.8),
-  reedsAlongShore(0.885, 'reeds-b', 0.9, true),
-];
-
-/** Sandy footpath from the bottom-left corner to the lake shore. */
-export const FOOTPATH: readonly Vec2[] = [
-  { x: 120, y: 1100 },
-  { x: 260, y: 1010 },
-  { x: 430, y: 960 },
-  { x: 560, y: 900 },
-  { x: 650, y: 850 },
-];
-
-function distanceToFootpath(p: Vec2): number {
+/** Distance from a point to the footpath centre line. */
+export function distanceToFootpath(p: Vec2): number {
   let best = Infinity;
   for (let i = 0; i < FOOTPATH.length - 1; i++) {
     const a = FOOTPATH[i]!;
@@ -193,50 +171,131 @@ function distanceToFootpath(p: Vec2): number {
   return best;
 }
 
-const GRASS: PropName[] = ['grass-a', 'grass-b', 'grass-c'];
+/** Half width of the footpath at a given depth. */
+export function footpathHalfWidth(y: number): number {
+  return 3 + 6 * depthT(y);
+}
+
+// ---------------------------------------------------------------------------
+// Scenery placement (all positions are whole pixels)
+
+export interface PropPlacement {
+  prop: PropName;
+  x: number;
+  y: number;
+  flip: boolean;
+}
+
+export interface CloudPlacement {
+  prop: PropName;
+  x: number;
+  y: number;
+  /** Pixels per second. */
+  speed: number;
+}
+
+export interface LilyPadPlacement {
+  prop: PropName;
+  x: number;
+  y: number;
+  flip: boolean;
+  phase: number;
+}
+
+const random = createRandom(20261202);
+
+export const CLOUDS: CloudPlacement[] = [
+  { prop: 'cloud-c', x: 30, y: 30, speed: 3.5 },
+  { prop: 'cloud-b', x: 155, y: 18, speed: 2.5 },
+  { prop: 'cloud-a', x: 260, y: 52, speed: 4 },
+  { prop: 'cloud-d', x: 325, y: 78, speed: 1.75 },
+  { prop: 'cloud-b', x: 445, y: 28, speed: 2.25 },
+  { prop: 'cloud-d', x: 105, y: 84, speed: 1.5 },
+  { prop: 'cloud-c', x: 560, y: 64, speed: 2 },
+];
+
+export const LILY_PADS: LilyPadPlacement[] = [
+  { prop: 'lilypad-a', x: 220, y: 190, flip: false, phase: 0.2 },
+  { prop: 'lilypad-flower', x: 238, y: 203, flip: false, phase: 1.4 },
+  { prop: 'lilypad-b', x: 207, y: 206, flip: true, phase: 2.2 },
+  { prop: 'lilypad-b', x: 302, y: 223, flip: false, phase: 3.1 },
+  { prop: 'lilypad-a', x: 360, y: 178, flip: true, phase: 0.9 },
+  { prop: 'lilypad-flower', x: 375, y: 184, flip: true, phase: 2.7 },
+  { prop: 'lilypad-a', x: 410, y: 212, flip: false, phase: 4.2 },
+  { prop: 'lilypad-b', x: 425, y: 200, flip: true, phase: 5.1 },
+];
+
+const reedsAlongShore = (t: number, prop: PropName, flip = false): PropPlacement => {
+  const p = pointAlongPolygon(LAKE, t);
+  return { prop, x: Math.round(p.x), y: Math.round(p.y) + 1, flip };
+};
+
+/** Fixed, hand placed scenery. */
+const HAND_PLACED: PropPlacement[] = [
+  // Back meadow, left
+  { prop: 'tree-pine', x: 18, y: 164, flip: false },
+  { prop: 'tree-oak', x: 61, y: 168, flip: false },
+  { prop: 'tree-pine-small', x: 99, y: 160, flip: true },
+  { prop: 'tree-oak-small', x: 130, y: 163, flip: true },
+  { prop: 'bush-b', x: 35, y: 173, flip: false },
+  // Far shore
+  { prop: 'bush-a', x: 190, y: 166, flip: false },
+  { prop: 'tree-pine-small', x: 245, y: 160, flip: false },
+  { prop: 'bush-b', x: 312, y: 160, flip: true },
+  { prop: 'tree-oak-small', x: 350, y: 161, flip: false },
+  { prop: 'bush-a', x: 415, y: 166, flip: true },
+  // Right edge
+  { prop: 'tree-oak', x: 471, y: 173, flip: true },
+  // Rocks
+  { prop: 'rock-a', x: 164, y: 226, flip: false },
+  { prop: 'rock-b', x: 178, y: 230, flip: true },
+  { prop: 'rock-b', x: 452, y: 228, flip: false },
+  { prop: 'rock-a', x: 90, y: 215, flip: true },
+  // Reeds around the lake
+  reedsAlongShore(0.0, 'reeds-a'),
+  reedsAlongShore(0.025, 'reeds-c', true),
+  reedsAlongShore(0.94, 'reeds-b'),
+  reedsAlongShore(0.35, 'reeds-c'),
+  reedsAlongShore(0.43, 'reeds-a', true),
+  reedsAlongShore(0.465, 'reeds-b'),
+  reedsAlongShore(0.655, 'reeds-c'),
+  reedsAlongShore(0.885, 'reeds-b', true),
+];
+
 const FLOWERS: PropName[] = ['flowers-white', 'flowers-yellow', 'flowers-pink'];
 
-function scatter(
-  count: number,
-  props: PropName[],
-  minY: number,
-  margin: number,
-  scale: [number, number],
-  sway: SwayKind,
-): PropPlacement[] {
+/** Bigger tufts nearer the viewer stand in for perspective (pixel art is never scaled). */
+function grassForDepth(y: number): PropName {
+  const t = depthT(y);
+  if (t < 0.35) return 'grass-a';
+  if (t < 0.72) return 'grass-b';
+  return 'grass-c';
+}
+
+function scatter(count: number, pick: (y: number) => PropName, minY: number): PropPlacement[] {
   const out: PropPlacement[] = [];
   let guard = 0;
   while (out.length < count && guard++ < count * 50) {
-    const x = randomBetween(random, 10, WORLD_WIDTH - 10);
-    const y = randomBetween(random, minY, WORLD_HEIGHT + 10);
+    const x = Math.round(randomBetween(random, 3, WORLD_WIDTH - 3));
+    const y = Math.round(randomBetween(random, minY, WORLD_HEIGHT + 2));
     const p = { x, y };
-    if (y < groundTopY(x) + 30) continue;
-    if (isInLake(p) || distanceToPolygonEdge(p, LAKE) < margin) continue;
-    if (distanceToFootpath(p) < 40 * depthScale(y)) continue;
-    const prop = props[Math.floor(random() * props.length)]!;
-    out.push({
-      prop,
-      x,
-      y,
-      scale: randomBetween(random, scale[0], scale[1]) * depthScale(y),
-      flip: random() < 0.5,
-      sway,
-    });
+    if (y < groundTopY(x) + 8) continue;
+    if (isInLake(p) || distanceToPolygonEdge(p, LAKE) < SHORE_WIDTH + 4) continue;
+    if (distanceToFootpath(p) < footpathHalfWidth(y) + 4) continue;
+    out.push({ prop: pick(y), x, y, flip: random() < 0.5 });
   }
   return out;
 }
 
-/** Big grass tufts along the bottom edge frame the scene. */
+/** Tall grass along the bottom edge frames the scene. */
 function foregroundFringe(): PropPlacement[] {
   const out: PropPlacement[] = [];
-  for (let x = -20; x < WORLD_WIDTH + 60; x += randomBetween(random, 70, 120)) {
+  for (let x = -4; x < WORLD_WIDTH + 14; x += Math.round(randomBetween(random, 14, 26))) {
     out.push({
       prop: 'grass-c',
       x,
-      y: WORLD_HEIGHT + randomBetween(random, 6, 18),
-      scale: randomBetween(random, 1.1, 1.5),
+      y: WORLD_HEIGHT + Math.round(randomBetween(random, 1, 4)),
       flip: random() < 0.5,
-      sway: 'grass',
     });
   }
   return out;
@@ -245,7 +304,7 @@ function foregroundFringe(): PropPlacement[] {
 /** All depth-sorted scenery (sorted by base y so nearer things draw on top). */
 export const PROPS: PropPlacement[] = [
   ...HAND_PLACED,
-  ...scatter(64, GRASS, HORIZON_Y + 40, 26, [0.75, 1.15], 'grass'),
-  ...scatter(16, FLOWERS, HORIZON_Y + 60, 34, [0.85, 1.1], 'grass'),
+  ...scatter(70, grassForDepth, HORIZON_Y + 10),
+  ...scatter(16, () => FLOWERS[Math.floor(random() * FLOWERS.length)]!, HORIZON_Y + 15),
   ...foregroundFringe(),
 ].sort((a, b) => a.y - b.y);
