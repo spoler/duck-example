@@ -5,16 +5,16 @@ import {
   DUCK_ANIMATIONS,
   PROPS,
   type DuckAnimationName,
+  type PropImage,
   type SpriteAnimation,
 } from './generated/assets';
+import { swayFrame } from './scene/props';
 
-const PREVIEW_SCALE = 1.6;
+/** Whole-number zoom so pixels stay square. */
+const ZOOM = 5;
 
-interface Preview {
-  anim: SpriteAnimation;
-  image: HTMLImageElement;
-  ctx: CanvasRenderingContext2D;
-  flip: boolean;
+interface Animated {
+  draw(t: number): void;
 }
 
 function card(title: string, subtitle: string): { root: HTMLElement; body: HTMLElement } {
@@ -23,77 +23,101 @@ function card(title: string, subtitle: string): { root: HTMLElement; body: HTMLE
   const body = document.createElement('div');
   body.className = 'card-body';
   const caption = document.createElement('figcaption');
-  caption.innerHTML = `<strong>${title}</strong><span>${subtitle}</span>`;
+  const strong = document.createElement('strong');
+  strong.textContent = title;
+  const span = document.createElement('span');
+  span.textContent = subtitle;
+  caption.append(strong, span);
   root.append(body, caption);
   return { root, body };
 }
 
-async function buildAnimations(container: HTMLElement): Promise<Preview[]> {
-  const previews: Preview[] = [];
+function pixelCanvas(width: number, height: number, zoom: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  canvas.style.width = `${width * zoom}px`;
+  canvas.style.height = `${height * zoom}px`;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas is not supported');
+  ctx.imageSmoothingEnabled = false;
+  return { canvas, ctx };
+}
+
+async function buildAnimations(container: HTMLElement): Promise<Animated[]> {
+  const out: Animated[] = [];
   for (const name of Object.keys(DUCK_ANIMATIONS) as DuckAnimationName[]) {
     const anim: SpriteAnimation = DUCK_ANIMATIONS[name];
     const image = await loadImage(anim.src);
     for (const flip of [false, true]) {
       const { root, body } = card(
-        `${name}${flip ? ' (facing left)' : ''}`,
-        `${anim.frames} frames @ ${anim.fps} fps`,
+        `${name}${flip ? ' (left)' : ''}`,
+        `${anim.frames}f @ ${anim.fps}fps`,
       );
-      const canvas = document.createElement('canvas');
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = anim.worldWidth * PREVIEW_SCALE * ratio;
-      canvas.height = anim.worldHeight * PREVIEW_SCALE * ratio;
-      canvas.style.width = `${anim.worldWidth * PREVIEW_SCALE}px`;
-      canvas.style.height = `${anim.worldHeight * PREVIEW_SCALE}px`;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) continue;
-      ctx.scale(ratio * PREVIEW_SCALE, ratio * PREVIEW_SCALE);
+      const { canvas, ctx } = pixelCanvas(anim.frameWidth, anim.frameHeight, ZOOM);
       body.classList.add(name === 'swim' ? 'water' : name === 'fly' ? 'sky' : 'grass');
       body.append(canvas);
       container.append(root);
-      previews.push({ anim, image, ctx, flip });
-    }
-  }
-  return previews;
-}
-
-async function buildProps(container: HTMLElement): Promise<void> {
-  for (const [name, info] of Object.entries(PROPS)) {
-    const image = await loadImage(info.src);
-    const { root, body } = card(name, `${info.width}×${info.height}`);
-    const img = document.createElement('img');
-    img.src = image.src;
-    img.alt = name;
-    const max = 220;
-    const k = Math.min(1, max / Math.max(info.width, info.height));
-    img.style.width = `${info.width * k}px`;
-    img.style.height = `${info.height * k}px`;
-    body.append(img);
-    container.append(root);
-  }
-}
-
-function animate(previews: Preview[]): void {
-  const start = performance.now();
-  const frame = (now: number) => {
-    const t = (now - start) / 1000;
-    for (const { anim, image, ctx, flip } of previews) {
-      ctx.clearRect(0, 0, anim.worldWidth, anim.worldHeight);
       // Keep the anchor at the same spot whichever way the duck faces.
-      const x = flip ? anim.worldWidth - anim.anchorX : anim.anchorX;
-      drawSpriteFrame(ctx, image, anim, frameAt(anim, t), x, anim.anchorY, { flip });
+      const x = flip ? anim.frameWidth - 1 - anim.anchorX : anim.anchorX;
+      out.push({
+        draw(t) {
+          ctx.clearRect(0, 0, anim.frameWidth, anim.frameHeight);
+          drawSpriteFrame(ctx, image, anim, frameAt(anim, t), x, anim.anchorY, { flip });
+        },
+      });
     }
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
+  }
+  return out;
+}
+
+async function buildProps(container: HTMLElement): Promise<Animated[]> {
+  const out: Animated[] = [];
+  for (const [name, info] of Object.entries(PROPS) as [string, PropImage][]) {
+    const image = await loadImage(info.src);
+    const zoom = Math.max(1, Math.min(ZOOM, Math.floor(200 / Math.max(info.width, info.height))));
+    const { root, body } = card(
+      name,
+      `${info.width}×${info.height}${info.frames > 1 ? ` ×${info.frames}` : ''}`,
+    );
+    const { canvas, ctx } = pixelCanvas(info.width, info.height, zoom);
+    body.append(canvas);
+    container.append(root);
+    out.push({
+      draw(t) {
+        const frame = info.sway
+          ? swayFrame(info, Math.sin(t * 1.6))
+          : Math.floor(t * 1.25) % info.frames;
+        ctx.clearRect(0, 0, info.width, info.height);
+        ctx.drawImage(
+          image,
+          frame * info.width,
+          0,
+          info.width,
+          info.height,
+          0,
+          0,
+          info.width,
+          info.height,
+        );
+      },
+    });
+  }
+  return out;
 }
 
 async function main(): Promise<void> {
   const anims = document.querySelector<HTMLElement>('#animations');
   const props = document.querySelector<HTMLElement>('#props');
   if (!anims || !props) return;
-  const previews = await buildAnimations(anims);
-  animate(previews);
-  await buildProps(props);
+  const items = [...(await buildAnimations(anims)), ...(await buildProps(props))];
+  const start = performance.now();
+  const frame = (now: number) => {
+    const t = (now - start) / 1000;
+    for (const item of items) item.draw(t);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
 
 main().catch((error: unknown) => console.error(error));

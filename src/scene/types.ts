@@ -1,6 +1,7 @@
-import type { PropName } from '../generated/assets';
+import type { DuckAnimationName, PropName } from '../generated/assets';
 
 export type PropImages = Record<PropName, HTMLImageElement>;
+export type DuckImages = Record<DuckAnimationName, CanvasImageSource>;
 
 /**
  * Anything drawn in the depth-sorted layer (scenery now, ducks later).

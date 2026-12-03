@@ -22,9 +22,9 @@ describe('generated duck animations', () => {
       const anim = DUCK_ANIMATIONS[name];
       expect(anim.frames).toBeGreaterThan(1);
       expect(anim.anchorX).toBeGreaterThan(0);
-      expect(anim.anchorX).toBeLessThan(anim.worldWidth);
+      expect(anim.anchorX).toBeLessThan(anim.frameWidth);
       expect(anim.anchorY).toBeGreaterThan(0);
-      expect(anim.anchorY).toBeLessThan(anim.worldHeight);
+      expect(anim.anchorY).toBeLessThanOrEqual(anim.frameHeight);
     }
   });
 });
